@@ -15,8 +15,10 @@ include_guard()
 message(STATUS "Searching for code formatting tool: clang-format...")
 
 # --- Clang-Format ---
+# Respect the formatter selected on PATH (including the version pinned in CI).
 find_program(CLANG_FORMAT_EXE
   NAMES 
+    clang-format
     clang-format-24
     clang-format-23
     clang-format-22

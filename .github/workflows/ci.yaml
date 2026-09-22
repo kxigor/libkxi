@@ -9,12 +9,7 @@ on:
 env:
   LLVM_VERSION: 20
   GCC_VERSION: 15
-  # Pin the standard library for clang explicitly so the build is deterministic
-  # and does not silently fall back to whatever libstdc++ happens to be around.
-  # libc++ is used for clang because it is free of the clang+libstdc++
-  # std::forward_like bug (LLVM #101614). -fexperimental-library is harmless if
-  # not needed and unlocks not-yet-stabilized C++23 bits in libc++.
-  CLANG_STDLIB_FLAGS: "-stdlib=libc++ -fexperimental-library"
+  CLANG_FORMAT_VERSION: 22.1.5
 
 jobs:
   build-and-test:
@@ -49,24 +44,18 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # ===== LLVM/Clang =====
       # clang-format and clang-tidy are required by FormatCheck / TidyCheck
       # CTest targets even when the compiler under test is GCC.
-      # `all` also installs libc++-${LLVM_VERSION}-dev / libc++abi, which is
-      # exactly what the clang legs link against via CLANG_STDLIB_FLAGS.
       - name: Install LLVM ${{ env.LLVM_VERSION }}
         run: |
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
           sudo ./llvm.sh ${{ env.LLVM_VERSION }} all
 
-          # Generic clang-format / clang-tidy aliases (the cmake modules
-          # search versioned names first, but having the generic name around
-          # avoids surprises in editor integrations).
-          sudo update-alternatives --install /usr/bin/clang-format clang-format \
-            /usr/bin/clang-format-${{ env.LLVM_VERSION }} 100
+          # The formatter is installed separately at its pinned version.
           sudo update-alternatives --install /usr/bin/clang-tidy clang-tidy \
             /usr/bin/clang-tidy-${{ env.LLVM_VERSION }} 100
 
@@ -82,12 +71,12 @@ jobs:
       # ===== Clang format =====
       - name: Install clang-format (pinned to match local)
         run: |
-          pip install --break-system-packages "clang-format==22.1.5"
-          clang-format --version 
+          python3 -m pip install --break-system-packages "clang-format==${{ env.CLANG_FORMAT_VERSION }}"
+          clang-format --version
 
-      # ===== GCC as the compiler =====
-      - name: Setup GCC ${{ env.GCC_VERSION }} as compiler
-        if: matrix.compiler == 'gcc'
+      # Both compilers use libstdc++ 15: it implements ranges::iota and fixes
+      # the std::forward_like compatibility issue in libstdc++ 14.1/14.2.
+      - name: Install GCC ${{ env.GCC_VERSION }} and select libstdc++
         run: |
           sudo add-apt-repository ppa:ubuntu-toolchain-r/test -y
           sudo apt-get update
@@ -98,6 +87,11 @@ jobs:
           sudo update-alternatives --install /usr/bin/g++ g++ \
             /usr/bin/g++-${{ env.GCC_VERSION }} 100
 
+          # Pin Clang's GCC installation so a newer preinstalled GCC cannot
+          # silently change the standard library selected by Clang or tidy.
+          GCC_INSTALL_DIR="$(dirname "$(g++-${{ env.GCC_VERSION }} -print-libgcc-file-name)")"
+          echo "CLANG_STDLIB_FLAGS=-stdlib=libstdc++ --gcc-install-dir=$GCC_INSTALL_DIR" >> "$GITHUB_ENV"
+
       - name: Install Ninja
         run: sudo apt-get install -y ninja-build
 
@@ -106,7 +100,7 @@ jobs:
           sudo apt-get install -y libgtest-dev
           GTEST_FLAGS=""
           if [ "${{ matrix.compiler }}" = "clang" ]; then
-            GTEST_FLAGS="${{ env.CLANG_STDLIB_FLAGS }}"
+            GTEST_FLAGS="$CLANG_STDLIB_FLAGS"
           fi
           cd /usr/src/googletest
           sudo cmake . \
@@ -120,12 +114,25 @@ jobs:
         run: |
           echo "=== Compiler ==="
           ${{ matrix.cxx }} --version
-          echo "=== stdlib / ranges::iota check ==="
+          echo "=== Standard library ==="
           # Use the exact same stdlib flags the build will use, so this probe
-          # reflects reality. _LIBCPP_VERSION => libc++, _GLIBCXX_RELEASE => libstdc++.
-          echo '#include <version>' | ${{ matrix.cxx }} -std=c++23 ${{ matrix.compiler == 'clang' && env.CLANG_STDLIB_FLAGS || '' }} -x c++ -dM -E - \
-            | grep -E '_LIBCPP_VERSION|_GLIBCXX_RELEASE|__cpp_lib_ranges_iota' \
-            || echo "ranges::iota macro NOT defined (use std::iota or check stdlib)"
+          # reflects reality.
+          STDLIB_FLAGS=""
+          if [ "${{ matrix.compiler }}" = "clang" ]; then
+            STDLIB_FLAGS="$CLANG_STDLIB_FLAGS"
+          fi
+          echo '#include <version>' | ${{ matrix.cxx }} -std=c++23 $STDLIB_FLAGS -x c++ -dM -E - \
+            | grep -E '_GLIBCXX_RELEASE|__cpp_lib_ranges_iota'
+          echo "=== constexpr ranges::iota check ==="
+          ${{ matrix.cxx }} -std=c++23 $STDLIB_FLAGS -x c++ -fsyntax-only - <<'CPP'
+          #include <array>
+          #include <numeric>
+          static_assert([] {
+            std::array<int, 3> values{};
+            std::ranges::iota(values, 1);
+            return values[0] == 1 && values[1] == 2 && values[2] == 3;
+          }());
+          CPP
           echo "=== Clang Tools ==="
           clang-format --version
           clang-tidy --version
@@ -135,11 +142,13 @@ jobs:
         run: |
           EXTRA_FLAGS="-Wno-unknown-warning-option -Wno-unused-command-line-argument"
           if [ "${{ matrix.compiler }}" = "clang" ]; then
-            EXTRA_FLAGS="$EXTRA_FLAGS ${{ env.CLANG_STDLIB_FLAGS }}"
+            EXTRA_FLAGS="$EXTRA_FLAGS $CLANG_STDLIB_FLAGS"
           fi
           cmake --preset ${{ matrix.preset }} \
             -DCMAKE_C_COMPILER=${{ matrix.cc }} \
             -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+            -DCLANG_FORMAT_EXE="$(command -v clang-format)" \
+            -DCLANG_TIDY_EXE="$(command -v clang-tidy-${{ env.LLVM_VERSION }})" \
             -DCMAKE_CXX_FLAGS="$EXTRA_FLAGS"
 
       - name: Build
