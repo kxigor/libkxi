@@ -2,6 +2,7 @@
 
 #include <libkxi/tuple/flat.hpp>
 #include <libkxi/tuple/like.hpp>
+#include <memory>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -138,6 +139,30 @@ TEST(TupleQualifiers, HoldsConstLvalueRef) {
   Tuple<const int&> t(x);
   EXPECT_EQ(t.template Get<0>(), 10);
   EXPECT_TRUE((std::is_same_v<decltype(t.template Get<0>()), const int&>));
+}
+
+TEST(TupleQualifiers, LvalueReferenceSurvivesConstAndTemporaryTuple) {
+  namespace flat = kxi::tuple::flat;
+  auto p = std::make_unique<int>(42);
+  using Ref = std::unique_ptr<int>&;
+  const auto refs = flat::Tie(p);
+  static_assert(std::is_same_v<decltype(refs.Get<0>()), Ref>);
+  static_assert(std::is_same_v<decltype(std::move(refs).Get<Ref>()), Ref>);
+  static_assert(std::is_same_v<decltype(flat::Get<0>(flat::Tie(p))), Ref>);
+  auto result = flat::Cat(refs, flat::Tie(p));
+  EXPECT_EQ(&result.Get<0>(), &p);
+  EXPECT_EQ(&result.Get<1>(), &p);
+}
+
+TEST(TupleQualifiers, RvalueReferenceFollowsTupleCategoryOnly) {
+  using Refs = Tuple<int&&>;
+  static_assert(std::is_same_v<decltype(std::declval<Refs&>().Get<0>()), int&>);
+  static_assert(
+      std::is_same_v<decltype(std::declval<const Refs&>().Get<0>()), int&>);
+  static_assert(
+      std::is_same_v<decltype(std::declval<Refs&&>().Get<0>()), int&&>);
+  static_assert(
+      std::is_same_v<decltype(std::declval<const Refs&&>().Get<0>()), int&&>);
 }
 
 // --- Volatile qualifier ---

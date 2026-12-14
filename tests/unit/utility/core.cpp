@@ -153,6 +153,16 @@ TEST(UtilityIndexedType, ValueIsConstVolatileForConstVolatile) {
   EXPECT_TRUE((std::is_same_v<decltype(v.Value()), const volatile int&>));
 }
 
+TEST(UtilityIndexedType, ValueForwardsStoredValuesAndPreservesReferences) {
+  using Value = IndexedType<0, int>;
+  using Ref = IndexedType<0, int&>;
+  static_assert(
+      std::is_same_v<decltype(std::declval<Value&&>().Value()), int&&>);
+  static_assert(
+      std::is_same_v<decltype(std::declval<const Ref&&>().Value()), int&>);
+  static_assert(!std::is_constructible_v<IndexedType<0, const int&>, double&>);
+}
+
 TEST(UtilityIndexedType, DistinctIndicesYieldDistinctTypes) {
   EXPECT_FALSE((std::is_same_v<IndexedType<0, int>, IndexedType<1, int>>));
 }

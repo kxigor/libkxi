@@ -11,6 +11,16 @@ namespace {
 
 using kxi::tuple::compact::CompactTuple;
 
+TEST(CompactTupleConcept, RecognizesOnlyCompactShell) {
+  namespace compact = kxi::tuple::compact;
+  static_assert(std::is_same_v<compact::Tuple<int>, CompactTuple<int>>);
+  static_assert(compact::IsCompactTuple<CompactTuple<>>::value);
+  static_assert(compact::IsCompactTupleV<const compact::Tuple<int>&>);
+  static_assert(compact::concepts::CompactTuple<volatile CompactTuple<int>&&>);
+  static_assert(!compact::concepts::CompactTuple<kxi::tuple::flat::Tuple<int>>);
+  static_assert(!compact::concepts::CompactTuple<int>);
+}
+
 // --- Default construction ---
 
 TEST(CompactTupleCore, DefaultConstruct) {
@@ -82,6 +92,18 @@ TEST(CompactTupleCore, EqualToFlatForAlreadyOptimalOrder) {
   using Flat = kxi::tuple::flat::Tuple<std::int32_t, std::int16_t, std::int8_t>;
   using Compact = CompactTuple<std::int32_t, std::int16_t, std::int8_t>;
   EXPECT_EQ(sizeof(Compact), sizeof(Flat));
+}
+
+TEST(CompactTupleCore, UsesStorageAlignmentForReferences) {
+  using Flat = kxi::tuple::flat::Tuple<char&, int, char>;
+  using Compact = CompactTuple<char&, int, char>;
+  static_assert(sizeof(Compact) <= sizeof(Flat));
+
+  char c = 'a';
+  Compact t{c, 42, 'b'};
+  EXPECT_EQ(&t.Get<0>(), &c);
+  EXPECT_EQ(t.Get<1>(), 42);
+  EXPECT_EQ(t.Get<2>(), 'b');
 }
 
 }  // namespace

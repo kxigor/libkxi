@@ -10,7 +10,6 @@ template <typename... Args>
 class Tuple
     : public details::TupleImpl<std::make_index_sequence<sizeof...(Args)>,
                                 meta::pack::PackHolder<Args...>> {
-  /*====================== Usings/Helpers ======================*/
   using BaseT = details::TupleImpl<std::make_index_sequence<sizeof...(Args)>,
                                    meta::pack::PackHolder<Args...>>;
   using BaseT::BaseT;

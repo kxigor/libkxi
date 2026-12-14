@@ -2,14 +2,15 @@
 
 #include <cstddef>
 #include <libkxi/meta.hpp>
+#include <libkxi/tuple/flat/core.hpp>
+#include <utility>
 
 #include "concepts.hpp"
 
 namespace kxi::tuple::like::details {
 template <concepts::TupleLike... TuplesT>
 struct SpanGetHelper {
-  using FirstShellT = meta::ShellOfT<meta::pack::TypeAtT<0, TuplesT...>>;
-  using RefsTupleT = FirstShellT::template type<TuplesT&...>;
+  using RefsTupleT = flat::Tuple<TuplesT&...>;
 
   template <std::size_t I>
   [[nodiscard]] static constexpr decltype(auto) Get(RefsTupleT& refs) {

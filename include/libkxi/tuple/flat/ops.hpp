@@ -2,7 +2,7 @@
 
 #include <libkxi/tuple/like.hpp>
 
-#include "fwd.hpp"
+#include "core.hpp"
 
 namespace kxi::tuple::flat {
 using like::Cat;

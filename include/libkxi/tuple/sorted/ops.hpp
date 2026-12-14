@@ -2,7 +2,7 @@
 
 #include <libkxi/tuple/like.hpp>
 
-#include "fwd.hpp"  // IWYU pragma: keep
+#include "core.hpp"  // IWYU pragma: keep
 
 namespace kxi::tuple::sorted {
 using like::Cat;

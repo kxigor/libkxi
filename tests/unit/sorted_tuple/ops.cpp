@@ -14,6 +14,23 @@ struct SizeofLess {
   static constexpr bool value = sizeof(LHS) < sizeof(RHS);
 };
 
+template <typename LHS, typename RHS>
+requires std::is_arithmetic_v<LHS> && std::is_arithmetic_v<RHS>
+struct ArithmeticLess : SizeofLess<LHS, RHS> {};
+
+TEST(SortedTupleOps, CatAndSpanGetApplyPredicateOnlyToElements) {
+  namespace sorted = kxi::tuple::sorted;
+  auto a = sorted::Make<ArithmeticLess>(3.5, 'a');
+  auto b = sorted::Make<ArithmeticLess>(42);
+  sorted::SpanGet<2>(a, b) = 7;
+  auto result = sorted::Cat(a, std::move(b));
+  static_assert(std::is_same_v<decltype(result),
+                               Of<ArithmeticLess>::Tuple<double, char, int>>);
+  EXPECT_DOUBLE_EQ(result.Get<0>(), 3.5);
+  EXPECT_EQ(result.Get<1>(), 'a');
+  EXPECT_EQ(result.Get<2>(), 7);
+}
+
 // =============================================================
 // Factories — sorted::Make / Tie / Forward / ForwardInto
 //
@@ -23,8 +40,8 @@ struct SizeofLess {
 
 TEST(SortedTupleOps, MakeBasic) {
   auto t = kxi::tuple::sorted::Make<SizeofLess>(1, 2.0, 'x');
-  EXPECT_TRUE((std::is_same_v<decltype(t),
-                              Of<SizeofLess>::Tuple<int, double, char>>));
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(t), Of<SizeofLess>::Tuple<int, double, char>>));
   EXPECT_EQ(t.template Get<0>(), 1);
   EXPECT_DOUBLE_EQ(t.template Get<1>(), 2.0);
   EXPECT_EQ(t.template Get<2>(), 'x');
