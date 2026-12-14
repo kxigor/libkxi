@@ -4,6 +4,7 @@
 #include <concepts>
 #include <cstddef>
 #include <numeric>
+#include <type_traits>
 #include <utility>
 
 #include "concepts.hpp"
@@ -11,14 +12,15 @@
 
 namespace kxi::meta {
 
+namespace details {
 template <template <typename LHS, typename RHS> typename PredicatT,
-          concepts::TList TList>
-struct Sort;
+          typename TList>
+struct SortImpl;
 
 template <template <typename...> typename Shell,
           template <typename LHS, typename RHS> typename PredicatT,
           typename... Args>
-struct Sort<PredicatT, Shell<Args...>> {
+struct SortImpl<PredicatT, Shell<Args...>> {
  public:
   using TList = Shell<Args...>;
   static constexpr const std::size_t kSize = SizeV<TList>;
@@ -62,7 +64,7 @@ struct Sort<PredicatT, Shell<Args...>> {
 
  private:
   [[nodiscard]] static constexpr IndexMapT MakeInversePermutation() noexcept {
-    IndexMapT result{};
+    IndexMapT result;
     for (std::size_t i = 0; i < kPermutation.size(); ++i) {
       result[kPermutation[i]] = i;
     }
@@ -81,5 +83,10 @@ struct Sort<PredicatT, Shell<Args...>> {
   using SortedShellT =
       decltype(MakeSortedShell(std::make_index_sequence<kSize>{}));
 };
+}  // namespace details
+
+template <template <typename LHS, typename RHS> typename PredicatT,
+          concepts::TList TList>
+using Sort = details::SortImpl<PredicatT, std::remove_cvref_t<TList>>;
 
 }  // namespace kxi::meta

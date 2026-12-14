@@ -6,6 +6,7 @@
 #include <type_traits>
 
 #include "concepts.hpp"
+#include "pack_holder.hpp"
 
 namespace kxi::meta {
 
@@ -30,7 +31,7 @@ struct TypeAtImpl;
 template <template <typename...> typename Shell, std::size_t I, typename Head,
           typename... Tail>
 struct TypeAtImpl<I, Shell<Head, Tail...>> {
-  using type = TypeAtImpl<I - 1, Shell<Tail...>>::type;
+  using type = TypeAtImpl<I - 1, pack::PackHolder<Tail...>>::type;
 };
 
 template <template <typename...> typename Shell, typename Head,
@@ -50,18 +51,10 @@ namespace details {
 template <typename T, typename TList>
 struct CountImpl;
 
-template <template <typename...> typename Shell, typename T, typename Head,
-          typename... Tail>
-struct CountImpl<T, Shell<Head, Tail...>>
-    : traits::SizeConstant<CountImpl<T, Shell<Tail...>>::value> {};
-
-template <template <typename...> typename Shell, typename Head,
-          typename... Tail>
-struct CountImpl<Head, Shell<Head, Tail...>>
-    : traits::SizeConstant<1 + CountImpl<Head, Shell<Tail...>>::value> {};
-
-template <template <typename...> typename Shell, typename Head>
-struct CountImpl<Head, Shell<>> : traits::SizeConstant<0> {};
+template <template <typename...> typename Shell, typename T, typename... Types>
+struct CountImpl<T, Shell<Types...>>
+    : traits::SizeConstant<(std::size_t{0} + ... + std::is_same_v<T, Types>)> {
+};
 }  // namespace details
 
 template <typename T, concepts::TList TList>
@@ -99,7 +92,8 @@ struct IndexOfImpl;
 template <template <typename...> typename Shell, typename T, typename Head,
           typename... Tail>
 struct IndexOfImpl<T, Shell<Head, Tail...>>
-    : traits::SizeConstant<1 + IndexOfImpl<T, Shell<Tail...>>::value> {};
+    : traits::SizeConstant<1 +
+                           IndexOfImpl<T, pack::PackHolder<Tail...>>::value> {};
 
 template <template <typename...> typename Shell, typename Head,
           typename... Tail>
