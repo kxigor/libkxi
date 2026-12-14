@@ -10,12 +10,16 @@
 
 namespace kxi::tuple::like {
 template <std::size_t I, concepts::TupleLike TupleT>
-constexpr decltype(auto) Get(TupleT&& tuple) {
+requires(I < meta::SizeV<TupleT>)
+constexpr decltype(auto) Get(TupleT&& tuple) noexcept(
+    noexcept(std::forward<TupleT>(tuple).template Get<I>())) {
   return std::forward<TupleT>(tuple).template Get<I>();
 }
 
 template <typename T, concepts::DistinctTupleLike TupleT>
-constexpr decltype(auto) Get(TupleT&& tuple) {
+requires(meta::CountV<T, TupleT> == 1)
+constexpr decltype(auto) Get(TupleT&& tuple) noexcept(
+    noexcept(std::forward<TupleT>(tuple).template Get<T>())) {
   return std::forward<TupleT>(tuple).template Get<T>();
 }
 
@@ -26,6 +30,7 @@ constexpr void Swap(TupleT& lhs, TupleT& rhs) noexcept(
 }
 
 template <std::size_t I, concepts::TupleLike... TuplesT>
+requires(I < (std::size_t{0} + ... + meta::SizeV<TuplesT>))
 constexpr decltype(auto) SpanGet(TuplesT&&... tuples) {
   using FlatGetHelperT = details::SpanGetHelper<TuplesT...>;
   using RefsTupleT = FlatGetHelperT::RefsTupleT;
@@ -35,7 +40,7 @@ constexpr decltype(auto) SpanGet(TuplesT&&... tuples) {
 }
 
 template <concepts::TupleLike... TuplesT>
-requires meta::concepts::AllSameShells<TuplesT...>
+requires(sizeof...(TuplesT) > 0) && meta::concepts::AllSameShells<TuplesT...>
 constexpr auto Cat(TuplesT&&... tuples) {
   using FlatGetHelperT = details::SpanGetHelper<TuplesT...>;
   using RefsTupleT = FlatGetHelperT::RefsTupleT;

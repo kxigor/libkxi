@@ -69,6 +69,11 @@ concept PerfectCtorGuard =
     (sizeof...(Args) != 1) ||
     (!std::is_same_v<std::remove_cvref_t<Args>, Self> && ...);
 
+template <typename T, typename... Args>
+concept ConstructibleElement =
+    std::is_constructible_v<T, Args...> &&
+    (!std::reference_constructs_from_temporary_v<T, Args> && ...);
+
 template <typename T>
 concept IndexSequence = IsIndexSequenceV<T>;
 
@@ -76,13 +81,12 @@ concept IndexSequence = IsIndexSequenceV<T>;
 
 template <std::size_t I, typename T>
 struct IndexedType {
- public:
-  /*===================== Usings/Constants =====================*/
   static constexpr std::size_t kHolderNumber = I;
   using ValueT = T;
 
-  /*================= Constructors/Destructors =================*/
-  constexpr IndexedType() = default;
+  constexpr IndexedType()
+  requires std::is_default_constructible_v<ValueT>
+  = default;
 
   constexpr IndexedType(const IndexedType& /*unused*/) = default;
 
@@ -90,35 +94,26 @@ struct IndexedType {
 
   template <typename... Args>
   requires utility::concepts::PerfectCtorGuard<IndexedType, Args...> &&
-           std::is_constructible_v<ValueT, Args...>
+           utility::concepts::ConstructibleElement<ValueT, Args&&...>
   constexpr IndexedType(Args&&... args) : value_(std::forward<Args>(args)...) {}
 
   constexpr ~IndexedType() = default;
 
-  /*======================= Assignments ========================*/
   constexpr IndexedType& operator=(const IndexedType& /*unused*/) = default;
 
   constexpr IndexedType& operator=(IndexedType&& /*unused*/) = default;
 
-  /*========================= Getters ==========================*/
-
   template <typename Self>
-  constexpr decltype(auto) Value(this Self&& self) noexcept {
-    return std::forward_like<Self>(self.value_);
-  }
-
-  constexpr ValueT& Value() { return value_; }
-
-  [[nodiscard]] constexpr const ValueT& Value() const { return value_; }
-
-  constexpr volatile ValueT& Value() volatile { return value_; }
-
-  [[nodiscard]] constexpr const volatile ValueT& Value() const volatile {
-    return value_;
+  [[nodiscard]] constexpr decltype(auto) Value(this Self&& self) noexcept {
+    if constexpr (std::is_reference_v<ValueT> &&
+                  std::is_rvalue_reference_v<Self&&>) {
+      return std::forward<ValueT>(self.value_);
+    } else {
+      return (std::forward<Self>(self).value_);
+    }
   }
 
  private:
-  /*======================= Data fields ========================*/
   [[no_unique_address]] ValueT value_{};
 };
 

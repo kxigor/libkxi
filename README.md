@@ -1,9 +1,8 @@
 # libkxi
 
 A header-only C++23 library for compile-time type-list manipulation and a
-tuple family built on top of it. The tuples reorder their elements internally
-according to a user-supplied predicate while preserving the original
-construction and access order, so call sites stay unchanged.
+tuple family built on top of it. Sorted tuples construct elements in storage
+order while preserving the original order of constructor arguments and indices.
 
 ## Modules
 
@@ -23,7 +22,8 @@ of the form `Shell<Args...>`.
 - `Rebind<L, Shell>` — re-host the same elements in a different shell.
 - `ShellOf<L>` — type-level handle to the source shell.
 - `IsSameShell` / `IsAllSameShells` / `CommonShellOf` — shell comparison.
-- `Sort<Predicate, L>` — stable compile-time sort.
+- `Sort<Predicate, L>` — stable compile-time sort. It strips cvref qualifiers
+  from the list itself and preserves the element types.
 
 `kxi::meta::pack` provides the same operations on bare parameter packs through
 `PackHolder<Args...>`.
@@ -32,10 +32,12 @@ of the form `Shell<Args...>`.
 
 Small type-level building blocks.
 
-- `CopyConst<From, To>` / `CopyCV<From, To>` — qualifier propagation.
+- `CopyConstT<From, To>` / `CopyCVT<From, To>` — qualifier propagation.
 - `IsIndexSequence<T>` — concept and trait.
 - `concepts::PerfectCtorGuard<Self, Args...>` — protects a perfect-forwarding
   constructor from shadowing the copy and move constructors.
+- `concepts::ConstructibleElement<T, Args...>` — checks construction and
+  rejects reference bindings that would create a temporary during conversion.
 - `IndexedType<I, T>` — single-element holder used as a base class brick for
   tuples; provides EBO-friendly storage via `[[no_unique_address]]`.
 
@@ -43,12 +45,14 @@ Small type-level building blocks.
 
 `flat::Tuple<Args...>` is the ground-truth tuple. Element order is the
 declaration order; elements are stored as distinct `IndexedType<I, T>` base
-subobjects.
+subobjects. `flat::IsTupleV<T>` and `flat::concepts::Tuple<T>` recognise this
+family through cvref qualifiers.
 
 ```cpp
 #include <libkxi/tuple/flat.hpp>
+#include <string>
 
-kxi::tuple::flat::Tuple<int, double, std::string> t(42, 3.14, "hi");
+kxi::tuple::flat::Tuple<int, double, std::string> t{42, 3.14, "hi"};
 int        x = t.Get<0>();        // by index
 double     y = t.Get<double>();   // by type (unique types only)
 ```
@@ -67,41 +71,46 @@ struct SizeofLess {
   static constexpr bool value = sizeof(A) < sizeof(B);
 };
 
-using namespace kxi::tuple::sorted;
+namespace sorted = kxi::tuple::sorted;
 
-Of<SizeofLess>::Tuple<double, char, int> t(3.14, 'x', 42);
-//                                         ^^^^^ stored as (char, int, double)
+sorted::Of<SizeofLess>::Tuple<double, char, int> t{3.14, 'x', 42};
 double a = t.Get<0>();   // 3.14   — original index
 char   b = t.Get<1>();   // 'x'
 int    c = t.Get<2>();   // 42
 ```
 
-Free factories carry the predicate explicitly:
+Free factories take the predicate explicitly.
 
 ```cpp
-auto t = sorted::Make<SizeofLess>(1, 2.0, 'x');
+auto v = sorted::Make<SizeofLess>(1, 2.0, 'x');
 auto u = sorted::Tie<SizeofLess>(a, b);
 ```
 
 ### `kxi::tuple::compact`
 
-`compact::Tuple<Args...>` is `sorted::Of<P>::Tuple<Args...>` where `P` is the
-built-in alignment-descending predicate. Same observable order as `flat::Tuple`
-for `Get<I>`, but the in-memory layout is reordered to minimise padding.
+`compact::Tuple<Args...>` and `compact::CompactTuple<Args...>` name the same
+specialisation of `sorted::Of<CompactPredicat>::Tuple`. The predicate orders
+element holders by decreasing alignment to reduce padding. For reference
+elements it uses the alignment of the stored reference.
+`compact::IsCompactTupleV<T>` and `compact::concepts::CompactTuple<T>` recognise
+both names.
 
 ### `kxi::tuple::like`
 
 Generic free-function API that works with any type satisfying the
 `like::concepts::TupleLike` shape (has `meta::SizeV` and member `Get<I>`).
 
-- `Get<I>(t)` / `Get<T>(t)` — uniform getter with full value-category and cv
-  forwarding.
-- `Swap(a, b)` — free-function swap.
-- `Cat(t1, t2, ...)` — concatenate tuples of the same shell.
+- `Get<I>(t)` / `Get<T>(t)` — access an in-range index or a type present in
+  a tuple of distinct types. An element declared as `T&` stays an lvalue
+  reference even when the tuple is const or temporary.
+- `Swap(a, b)` — swap tuples with swappable elements.
+- `Cat(t1, t2, ...)` — concatenate one or more tuples of the same shell.
 - `SpanGet<I>(t1, t2, ...)` — index across a span of tuples as if they were one
   flat list.
-- `Make`, `Tie`, `Forward`, `ForwardInto` — factories parameterised by the
-  target shell.
+- `Make` stores decayed values and unwraps reference wrappers. `Tie` stores
+  lvalue references.
+- `Forward` stores forwarding references. It does not extend the lifetime of
+  temporaries. `ForwardInto` stores lvalues by reference and rvalues by value.
 
 `flat::`, `sorted::` and `compact::` re-export these names so call sites read
 naturally inside each namespace.

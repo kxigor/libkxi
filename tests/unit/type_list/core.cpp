@@ -7,13 +7,16 @@ namespace {
 
 using kxi::meta::CatListsT;
 using kxi::meta::Count;
-using kxi::meta::LocateIndexV;
 using kxi::meta::IndexOfV;
+using kxi::meta::LocateIndexV;
 using kxi::meta::SizeV;
 using kxi::meta::TypeAtT;
 
 template <typename...>
 struct TList {};
+
+template <typename, typename, typename...>
+struct ListWithRequiredArgs {};
 
 // --- Size ---
 
@@ -61,6 +64,19 @@ TEST(HeterogeneousGetCount, TypePresentMultipleTimes) {
 
 TEST(HeterogeneousGetCount, EmptyList) {
   EXPECT_EQ((Count<int, TList<>>::value), 0u);
+}
+
+TEST(HeterogeneousGetCount, ShellWithRequiredArgs) {
+  using List = ListWithRequiredArgs<int, double, int>;
+  static_assert(kxi::meta::concepts::TList<List>);
+  static_assert(kxi::meta::CountV<int, const List&> == 2);
+  static_assert(kxi::meta::CountV<char, List> == 0);
+}
+
+TEST(HeterogeneousGetIndex, ShellWithRequiredArgs) {
+  using List = ListWithRequiredArgs<int, double, char>;
+  static_assert(IndexOfV<char, List> == 2);
+  static_assert(std::is_same_v<TypeAtT<2, List>, char>);
 }
 
 // --- IndexOf ---

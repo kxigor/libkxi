@@ -136,4 +136,15 @@ TEST(HeterogeneousSort, PreservesShell) {
   EXPECT_TRUE((IsSameShellV<Sorted, TList<int>>));
 }
 
+template <typename, typename, typename...>
+struct ListWithRequiredArgs {};
+
+TEST(HeterogeneousSort, StripsCVRefFromShellOnly) {
+  using Input = ListWithRequiredArgs<const double, char&, int>;
+  using Sorted = Sort<SizeofLess, const volatile Input&>;
+  static_assert(std::is_same_v<Sorted::SortedShellT,
+                               ListWithRequiredArgs<char&, int, const double>>);
+  static_assert(Sorted::kPermutation == Sort<SizeofLess, Input>::kPermutation);
+}
+
 }  // namespace
